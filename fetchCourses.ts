@@ -13,7 +13,7 @@ import {
 } from "@/interfaces/globals";
 import { LoadYMS, resolveTargets } from "@/utils/common";
 import { writeJson } from "@/utils/dir";
-import { parseOptions } from "@/utils/dom";
+import { isRefusedAsTooBroad, parseOptions } from "@/utils/dom";
 import { fetcher } from "@/utils/fetcher";
 import { rejectCollapsed } from "@/utils/guard";
 import { spacing, splitCourseSchedule, unifyString } from "@/utils/text";
@@ -32,7 +32,8 @@ const BASE = "https://shcourse.utaipei.edu.tw/utaipei/ag_pro";
 // ag203_1 rejects unt_id=% or dpt_id=% with 「您所篩選的條件過大」 even with a
 // subject keyword, so it has to be one 系所 per request; dgr_id=% is accepted
 // and returns every 學制 of that 系所 in one go. A large 系所 is still refused
-// that way (音樂學系, about 310 courses), so those are asked for one 年級 at a time.
+// that way (音樂學系, about 310 courses), so those are asked for one 年級 at a time,
+// and a 年級 that is refused as well (通識 is all 0 年級) one 類別 at a time.
 const formBody = (yms: string, extra: Record<string, string> = {}) => {
   const [year, semester] = yms.split("#");
 
@@ -151,6 +152,7 @@ const fetchDepartmentCourses = async (
   dptId: string,
   untId: string,
   grade = "%",
+  category = "%",
 ): Promise<Course[]> => {
   const $ = await fetcher.post(
     `${BASE}/ag203_1.jsp`,
@@ -159,7 +161,7 @@ const fetchDepartmentCourses = async (
       dpt_id: dptId,
       unt_id: untId,
       clyear: grade,
-      hid_crk: "%",
+      hid_crk: category,
       class_type: "%",
       sub_name: "",
       teacher: "",
@@ -167,7 +169,7 @@ const fetchDepartmentCourses = async (
   );
 
   // 被拒絕的頁面沒有結果表，不另外判斷的話看起來就像這個系所沒有開課。
-  if ($.html().includes("條件過大")) {
+  if (isRefusedAsTooBroad($)) {
     if (grade === "%") {
       const byGrade = await Promise.all(
         GRADES.map((item) => fetchDepartmentCourses(yms, dptId, untId, item)),
@@ -176,8 +178,30 @@ const fetchDepartmentCourses = async (
       return byGrade.flat();
     }
 
-    // 通識（校共同科目）與進修推廣處全部掛在 0 年級，沒辦法再拆。
-    console.warn(`[${yms}] ag203: ${untId} grade ${grade} refused as too broad, details missing`);
+    if (category === "%") {
+      const categories = parseOptions(
+        await fetcher.post(`${BASE}/ag203_crk.jsp`, formBody(yms)),
+        "sel_crk",
+      );
+      const byCategory = await Promise.all(
+        categories.map((item) => fetchDepartmentCourses(yms, dptId, untId, grade, item.code)),
+      );
+      const found = byCategory.flat();
+
+      // 進修推廣處的課沒有類別，拆了也查不到，每次都會走到這裡。
+      if (!found.length) {
+        console.warn(
+          `[${yms}] ag203: ${untId} grade ${grade} refused as too broad, details missing`,
+        );
+      }
+
+      return found;
+    }
+
+    // ::warning:: 會列在 GitHub Actions 的摘要，不用翻紀錄才看得到。
+    console.warn(
+      `::warning::[${yms}] ag203: ${untId} grade ${grade} category ${category} refused as too broad, courses missing`,
+    );
 
     return [];
   }
@@ -193,7 +217,8 @@ const fetchDepartmentCourses = async (
       if (row.length < 15) return;
 
       const { teachers, times, classrooms } = splitCourseSchedule(row.eq(11).text());
-      const syllabusKey = /'(\d+,[\d.]+)'/.exec(row.eq(13).attr("onclick") || "")?.[1] || "";
+      // 通識的班級代碼帶英文字母（XS001400,28315.01）。
+      const syllabusKey = /'(\w+,[\d.]+)'/.exec(row.eq(13).attr("onclick") || "")?.[1] || "";
       const { classCode, group } = parseSyllabusKey(syllabusKey);
       const note = spacing(row.eq(14).text());
       const mixedClass = spacing(row.eq(12).text());
