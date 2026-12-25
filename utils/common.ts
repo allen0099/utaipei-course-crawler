@@ -4,6 +4,7 @@ import { YearAndSemester, YmsCache } from "@/interfaces/globals";
 import { login } from "@/utils/authFetcher";
 import { writeJson } from "@/utils/dir";
 import { fetchSinglePage } from "@/utils/fetcher";
+import { assertNotEmpty } from "@/utils/guard";
 import { convertChineseNumber, spacing } from "@/utils/text";
 
 const reYear = /(\D{2,4})學年度?/;
@@ -37,9 +38,7 @@ export const resolveTargets = async (arg?: string): Promise<string[]> => {
   const year = value || yearAndSemesters.find((item) => item.default)?.code.split("#")[0];
 
   if (!year) {
-    console.error("[resolveTargets] No year given and no default 學年期 found.");
-
-    return [];
+    throw new Error("[resolveTargets] No year given and no default 學年期 found.");
   }
 
   const targets = yearAndSemesters
@@ -124,6 +123,8 @@ export const LoadYMS = async (): Promise<YearAndSemester[]> => {
       default: $(el).attr("selected") === "selected",
     });
   });
+
+  assertNotEmpty("學年期清單", results);
 
   const cache: YmsCache = {
     lastUpdated: new Date().toISOString(),

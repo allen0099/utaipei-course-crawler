@@ -7,6 +7,7 @@ import { resolveTargets } from "@/utils/common";
 import { collectExtraCourses, loadPublishedCourseCodes } from "@/utils/courses";
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
+import { rejectCollapsed } from "@/utils/guard";
 import { spacing } from "@/utils/text";
 
 interface Location extends LocationEntry {
@@ -44,6 +45,10 @@ const fetchCourses = async (yms: string, courseId: string, jar: CookieJar) => {
 
   return results;
 };
+
+// 統一格式前的舊檔頂層是陣列，沒有 entries，當成 0 筆（不檢查）。
+const countCodes = (index: CourseIndex<LocationEntry>): number =>
+  (index.entries ?? []).reduce((sum, location) => sum + location.courseCodes.length, 0);
 
 const fetchLocations = async (yms: string, jar: CookieJar) => {
   const [year, semester] = yms.split("#");
@@ -110,7 +115,11 @@ const fetchLocations = async (yms: string, jar: CookieJar) => {
       `${extraCourses.length} courses not in courses.json`,
   );
 
-  await writeJson(`./dist/${year}/${semester}/locations.json`, index);
+  const file = `./dist/${year}/${semester}/locations.json`;
+
+  if (rejectCollapsed(file, countCodes(index), countCodes)) return;
+
+  await writeJson(file, index, true);
 };
 
 // `114#1` 只爬那個學年期、`114` 爬整個學年度、省略則爬目前學年度。

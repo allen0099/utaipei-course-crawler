@@ -25,8 +25,8 @@ jobs:
       # years that were backfilled on a previous run. The runner's checkout is
       # otherwise empty, which would make every run backfill the same (newest
       # un-crawled) 學年期 forever instead of working its way back.
+      # 還原失敗就中止：沒有舊資料可以比對，防呆檢查會失效。
       - name: Restore published data
-        continue-on-error: true
         uses: actions/checkout@v7
         with:
           ref: gh-pages
@@ -55,3 +55,7 @@ jobs:
           name: dist
           path: ./dist
           retention-days: 7
+      # 其他學期已經照常發佈，這裡只負責讓維護者收到通知。
+      - name: Fail if any result was rejected
+        if: env.CRAWL_REJECTED == 'true'
+        run: exit 1

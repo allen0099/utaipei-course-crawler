@@ -8,6 +8,7 @@ import { resolveTargets } from "@/utils/common";
 import { collectExtraCourses, loadPublishedCourseCodes } from "@/utils/courses";
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
+import { rejectCollapsed } from "@/utils/guard";
 import { spacing, splitTeacherAndTime, unifyString } from "@/utils/text";
 
 // Intermediate shapes: the crawl still pulls whole course rows, because that is
@@ -131,6 +132,12 @@ const fetchUnitTeacher = async (
   }));
 };
 
+// 統一格式前的舊檔頂層是陣列，沒有 entries，當成 0 筆（不檢查）。
+const countCodes = (index: CourseIndex<TeacherUnit>): number =>
+  (index.entries ?? [])
+    .flatMap((unit) => unit.teachers)
+    .reduce((sum, teacher) => sum + teacher.courseCodes.length, 0);
+
 const fetchTeachers = async (yms: string, jar: CookieJar) => {
   const [year, semester] = yms.split("#");
 
@@ -196,7 +203,11 @@ const fetchTeachers = async (yms: string, jar: CookieJar) => {
       `${extraCourses.length} courses not in courses.json`,
   );
 
-  await writeJson(`./dist/${year}/${semester}/teachers.json`, index, true);
+  const file = `./dist/${year}/${semester}/teachers.json`;
+
+  if (rejectCollapsed(file, countCodes(index), countCodes)) return;
+
+  await writeJson(file, index, true);
 };
 
 // `114#1` 只爬那個學年期、`114` 爬整個學年度、省略則爬目前學年度。

@@ -23,8 +23,21 @@ jobs:
         run: pnpm install
       - name: Lint
         run: pnpm exec eslint .
+      # 要有已發佈的資料才能去掉與 courses.json 重複的課，並檢查結果有沒有異常變少。
+      # 只複製需要的檔案：yms.json 不能帶進來，否則學年期清單會用到舊的快取。
+      - name: Restore published data
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: gh-pages
+      - name: Seed dist from published data
+        run: |
+          rsync -am --include='*/' --include=courses.json --include=locations.json --exclude='*' gh-pages/ dist/
       - name: Fetch Yms and Locations
         run: pnpm tsx fetchLocations.ts
+      # courses.json 只供比對，不能部署回去，否則會蓋掉 fetchCourses 剛發佈的新版。
+      - name: Drop restored courses.json
+        run: find dist -name courses.json -delete
       # 只有 main 能發佈。從其他分支手動執行時改存成 artifact，可以在 CI 上驗證
       # 爬蟲改動，又不會蓋掉網站正在使用的資料。
       - name: Deploy to GitHub Pages
@@ -41,3 +54,7 @@ jobs:
           name: dist
           path: ./dist
           retention-days: 7
+      # 其他學期已經照常發佈，這裡只負責讓維護者收到通知。
+      - name: Fail if any result was rejected
+        if: env.CRAWL_REJECTED == 'true'
+        run: exit 1

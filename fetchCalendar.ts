@@ -3,6 +3,7 @@ import fs from "fs";
 import { generateCalendarIcs } from "@/utils/calendarIcs";
 import { checkPath, writeJson } from "@/utils/dir";
 import { fetcher, fetchSinglePage } from "@/utils/fetcher";
+import { assertNotEmpty } from "@/utils/guard";
 import { parseCalendarPdf } from "@/utils/pdfCalendar";
 import { spacing } from "@/utils/text";
 
@@ -84,6 +85,8 @@ const fetchCalendar = async () => {
   });
 
   const results = await Promise.all(pending);
+
+  assertNotEmpty("行事曆", results);
 
   // Sort results by year and semester
   results.sort((a, b) => {

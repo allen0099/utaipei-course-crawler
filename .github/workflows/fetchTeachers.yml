@@ -8,6 +8,8 @@ on:
 jobs:
   fetchTeachers:
     runs-on: ubuntu-latest
+    outputs:
+      rejected: ${{ steps.guard.outputs.rejected }}
     permissions:
       contents: read
       actions: read
@@ -27,13 +29,29 @@ jobs:
         run: pnpm install
       - name: Lint
         run: pnpm exec eslint .
+      # 要有已發佈的資料才能去掉與 courses.json 重複的課，並檢查結果有沒有異常變少。
+      # 只複製需要的檔案：yms.json 不能帶進來，否則學年期清單會用到舊的快取。
+      - name: Restore published data
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: gh-pages
+      - name: Seed dist from published data
+        run: |
+          rsync -am --include='*/' --include=courses.json --include=teachers.json --exclude='*' gh-pages/ dist/
       - name: Fetch Teacher Classes
         run: pnpm tsx fetchTeacherClasses.ts
+      # courses.json 只供比對，不能部署回去，否則會蓋掉 fetchCourses 剛發佈的新版。
+      - name: Drop restored courses.json
+        run: find dist -name courses.json -delete
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: dist-1
           path: ./dist
+      - name: Report rejected results
+        id: guard
+        run: echo "rejected=$CRAWL_REJECTED" >> "$GITHUB_OUTPUT"
 
   # 只有 main 能發佈。其他分支的結果留在上一個 job 的 artifact（dist-1），可以在
   # CI 上驗證爬蟲改動，又不會蓋掉網站正在使用的資料。
@@ -57,3 +75,12 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           keep_files: true
+
+  # 其他學期已經照常發佈，這裡只負責讓維護者收到通知。
+  report:
+    if: needs.fetchTeachers.outputs.rejected == 'true'
+    needs: fetchTeachers
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: exit 1
