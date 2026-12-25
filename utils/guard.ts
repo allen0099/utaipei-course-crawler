@@ -25,6 +25,7 @@ export const rejectCollapsed = <T>(
   file: string,
   current: number,
   count: (published: T) => number,
+  unit = "筆",
 ): boolean => {
   if (!fs.existsSync(file)) return false;
 
@@ -32,7 +33,7 @@ export const rejectCollapsed = <T>(
 
   if (!hasCollapsed(previous, current)) return false;
 
-  console.log(`::error::${file} 從 ${previous} 筆變成 ${current} 筆，保留舊資料`);
+  console.log(`::error::${file} 從 ${previous} ${unit}變成 ${current} ${unit}，保留舊資料`);
   if (process.env.GITHUB_ENV) {
     fs.appendFileSync(process.env.GITHUB_ENV, "CRAWL_REJECTED=true\n");
   }
