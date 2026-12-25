@@ -31,7 +31,8 @@ const BASE = "https://shcourse.utaipei.edu.tw/utaipei/ag_pro";
 //
 // ag203_1 rejects unt_id=% or dpt_id=% with 「您所篩選的條件過大」 even with a
 // subject keyword, so it has to be one 系所 per request; dgr_id=% is accepted
-// and returns every 學制 of that 系所 in one go.
+// and returns every 學制 of that 系所 in one go. A large 系所 is still refused
+// that way (音樂學系, about 310 courses), so those are asked for one 年級 at a time.
 const formBody = (yms: string, extra: Record<string, string> = {}) => {
   const [year, semester] = yms.split("#");
 
@@ -143,10 +144,13 @@ const parseCapacity = (cell: string): Course["capacity"] => {
   return max || min ? { max: max || "", min: min || "" } : undefined;
 };
 
+const GRADES = ["0", "1", "2", "3", "4", "5", "6"];
+
 const fetchDepartmentCourses = async (
   yms: string,
   dptId: string,
   untId: string,
+  grade = "%",
 ): Promise<Course[]> => {
   const $ = await fetcher.post(
     `${BASE}/ag203_1.jsp`,
@@ -154,13 +158,29 @@ const fetchDepartmentCourses = async (
       dgr_id: "%",
       dpt_id: dptId,
       unt_id: untId,
-      clyear: "%",
+      clyear: grade,
       hid_crk: "%",
       class_type: "%",
       sub_name: "",
       teacher: "",
     }),
   );
+
+  // 被拒絕的頁面沒有結果表，不另外判斷的話看起來就像這個系所沒有開課。
+  if ($.html().includes("條件過大")) {
+    if (grade === "%") {
+      const byGrade = await Promise.all(
+        GRADES.map((item) => fetchDepartmentCourses(yms, dptId, untId, item)),
+      );
+
+      return byGrade.flat();
+    }
+
+    // 通識（校共同科目）與進修推廣處全部掛在 0 年級，沒辦法再拆。
+    console.warn(`[${yms}] ag203: ${untId} grade ${grade} refused as too broad, details missing`);
+
+    return [];
+  }
 
   const courses: Course[] = [];
 
