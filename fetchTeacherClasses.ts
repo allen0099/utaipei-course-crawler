@@ -1,5 +1,4 @@
 import { CheerioAPI } from "cheerio";
-import pLimit from "p-limit";
 import { CookieJar } from "tough-cookie";
 
 import { CourseIndex, PartialCourse, TeacherUnit } from "@/interfaces/globals";
@@ -144,7 +143,6 @@ const fetchTeachers = async (yms: string, jar: CookieJar) => {
   const $ = await callApi({ yms, jar });
   const data = $("#unit option");
 
-  const limit = pLimit(10);
   const entries: { code: string; value: string; promise: Promise<TeacherClasses[]> }[] = [];
 
   data.each((_, el) => {
@@ -157,7 +155,7 @@ const fetchTeachers = async (yms: string, jar: CookieJar) => {
       entries.push({
         code,
         value,
-        promise: limit(() => fetchUnitTeacher(yms, code, jar)),
+        promise: fetchUnitTeacher(yms, code, jar),
       });
     }
   });
