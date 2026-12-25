@@ -2,11 +2,18 @@ import fs from "fs";
 
 import { load, CheerioAPI } from "cheerio";
 import makeFetchCookie from "fetch-cookie";
+import pLimit from "p-limit";
 import { CookieJar } from "tough-cookie";
 
 import { checkPath } from "@/utils/dir";
 
 type GenericFetch<T1, T2, T3> = (input: T1, init?: T2) => Promise<T3>;
+
+// 所有對學校的請求共用這一個上限。各支爬蟲自己的 pLimit 只管得到外層工作：
+// fetchTeacherClasses 限制了 10 個系級，系級裡的教師卻一次全部送出，實際並行超過
+// 200，還曾經讓學校主機拒絕連線。重試的等待也佔著名額，對方不穩時會自動放慢。
+const requestLimit = pLimit(10);
+
 const delay = (s: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, s));
 
 export const retryFetcher: GenericFetch<
@@ -40,7 +47,7 @@ export const retryFetcher: GenericFetch<
   throw new Error(`Failed to fetch ${input} after ${retry} attempts.`);
 };
 
-export const fetchSinglePage = async (
+const requestPage = async (
   url: string,
   options?: RequestInit,
   jar?: CookieJar,
@@ -63,6 +70,9 @@ export const fetchSinglePage = async (
   return load(html);
 };
 
+export const fetchSinglePage = (...args: Parameters<typeof requestPage>): Promise<CheerioAPI> =>
+  requestLimit(() => requestPage(...args));
+
 export const fetcher = {
   get: (url: string, options?: RequestInit) => {
     return fetchSinglePage(url, { method: "GET", ...options });
@@ -78,9 +88,12 @@ export const fetcher = {
   },
   /** 下載檔案並回傳其內容，供呼叫端在存檔後直接解析，不必再讀一次磁碟。 */
   download: async (url: string, filePath: string): Promise<Uint8Array> => {
-    const response = await retryFetcher(url);
     const destination = checkPath(filePath);
-    const content = new Uint8Array(await response.arrayBuffer());
+    const content = await requestLimit(async () => {
+      const response = await retryFetcher(url);
+
+      return new Uint8Array(await response.arrayBuffer());
+    });
 
     await fs.promises.writeFile(destination, content);
 

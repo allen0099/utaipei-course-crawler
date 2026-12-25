@@ -1,5 +1,6 @@
 import { writeJson } from "@/utils/dir";
 import { fetchSinglePage } from "@/utils/fetcher";
+import { assertNotEmpty } from "@/utils/guard";
 import { spacing } from "@/utils/text";
 
 const reLevel1 = /^[一二三四五六七八九十]+、/;
@@ -78,6 +79,8 @@ const fetchAnnouncement = async () => {
       }
     }
   });
+
+  assertNotEmpty("公告", results);
   await writeJson("./dist/announcement.json", results);
 };
 

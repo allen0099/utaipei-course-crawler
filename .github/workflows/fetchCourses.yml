@@ -25,8 +25,8 @@ jobs:
       # years that were backfilled on a previous run. The runner's checkout is
       # otherwise empty, which would make every run backfill the same (newest
       # un-crawled) 學年期 forever instead of working its way back.
+      # 還原失敗就中止：沒有舊資料可以比對，防呆檢查會失效。
       - name: Restore published data
-        continue-on-error: true
         uses: actions/checkout@v7
         with:
           ref: gh-pages
@@ -39,9 +39,23 @@ jobs:
           fi
       - name: Fetch courses, classes and class timetables
         run: pnpm tsx fetchCourses.ts
+      # 只有 main 能發佈。從其他分支手動執行時改存成 artifact，可以在 CI 上驗證
+      # 爬蟲改動，又不會蓋掉網站正在使用的資料。
       - name: Deploy to GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           keep_files: true
+      - name: Upload result for review
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: ./dist
+          retention-days: 7
+      # 其他學期已經照常發佈，這裡只負責讓維護者收到通知。
+      - name: Fail if any result was rejected
+        if: env.CRAWL_REJECTED == 'true'
+        run: exit 1

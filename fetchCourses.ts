@@ -7,6 +7,7 @@ import {
   ClassCollege,
   ClassDepartment,
   ClassItem,
+  ClassSchedule,
   Course,
   YearAndSemester,
 } from "@/interfaces/globals";
@@ -14,6 +15,7 @@ import { LoadYMS, resolveTargets } from "@/utils/common";
 import { writeJson } from "@/utils/dir";
 import { parseOptions } from "@/utils/dom";
 import { fetcher } from "@/utils/fetcher";
+import { rejectCollapsed } from "@/utils/guard";
 import { spacing, splitCourseSchedule, unifyString } from "@/utils/text";
 
 const BASE = "https://shcourse.utaipei.edu.tw/utaipei/ag_pro";
@@ -271,8 +273,6 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
       .map((entry) => entry.department),
   }));
 
-  await writeJson(`./dist/${year}/${semester}/classes.json`, colleges, true);
-
   // classCode -> class name, so a course can be labelled with the class that
   // offers it rather than whichever class's timetable we happened to find it in.
   const classNames = new Map<string, string>();
@@ -299,6 +299,7 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
 
   // --- Phase 2: ag304 per-class course lists -> courses base ---------------
   const courses = new Map<string, Course>();
+  const schedules: ClassSchedule[] = [];
   const scheduleLimit = pLimit(10);
   let done = 0;
 
@@ -318,11 +319,7 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
           if (department) addDepartment(course, department.code, department.name);
         });
 
-        await writeJson(
-          `./dist/${year}/${semester}/classes/${item.code}.json`,
-          { ...item, courseCodes: rows.map((row) => row.code) },
-          true,
-        );
+        schedules.push({ ...item, courseCodes: rows.map((row) => row.code) });
 
         done += 1;
         console.log(`${tag} ag304 (${done}/${uniqueClasses.size}) ${item.name}: ${rows.length}`);
@@ -398,7 +395,25 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
 
   const all = [...courses.values()];
 
-  await writeJson(`./dist/${year}/${semester}/courses.json`, all, true);
+  const coursesFile = `./dist/${year}/${semester}/courses.json`;
+
+  // 這個學期的檔案全部留到這裡才寫：結果不可信時，classes 也要一起保留舊的。
+  // 班級另外檢查：ag304 回空而 ag203 正常時，課程數仍有六成以上，單看課程擋不住。
+  const classesFile = `./dist/${year}/${semester}/classes.json`;
+  const countClasses = (published: ClassCollege[]) =>
+    published.flatMap((college) => college.departments).flatMap((item) => item.classes).length;
+
+  if (
+    rejectCollapsed<Course[]>(coursesFile, all.length, (published) => published.length) ||
+    rejectCollapsed(classesFile, countClasses(colleges), countClasses)
+  )
+    return;
+
+  await writeJson(classesFile, colleges, true);
+  for (const schedule of schedules) {
+    await writeJson(`./dist/${year}/${semester}/classes/${schedule.code}.json`, schedule, true);
+  }
+  await writeJson(coursesFile, all, true);
 
   // 這份資料是什麼時候抓的。web 拿它在頁尾顯示「課程資料更新於…」—— 週排程的
   // 資料最多會舊七天，使用者需要知道手上這份有多新。放在旁邊的小檔而不是塞進

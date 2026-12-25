@@ -1,5 +1,4 @@
 import { CheerioAPI } from "cheerio";
-import pLimit from "p-limit";
 import { CookieJar } from "tough-cookie";
 
 import { CourseIndex, PartialCourse, TeacherUnit } from "@/interfaces/globals";
@@ -8,6 +7,7 @@ import { resolveTargets } from "@/utils/common";
 import { collectExtraCourses, loadPublishedCourseCodes } from "@/utils/courses";
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
+import { publishedEntries, rejectCollapsed } from "@/utils/guard";
 import { spacing, splitTeacherAndTime, unifyString } from "@/utils/text";
 
 // Intermediate shapes: the crawl still pulls whole course rows, because that is
@@ -131,13 +131,17 @@ const fetchUnitTeacher = async (
   }));
 };
 
+const countCodes = (index: CourseIndex<TeacherUnit>): number =>
+  publishedEntries(index)
+    .flatMap((unit) => unit.teachers)
+    .reduce((sum, teacher) => sum + teacher.courseCodes.length, 0);
+
 const fetchTeachers = async (yms: string, jar: CookieJar) => {
   const [year, semester] = yms.split("#");
 
   const $ = await callApi({ yms, jar });
   const data = $("#unit option");
 
-  const limit = pLimit(10);
   const entries: { code: string; value: string; promise: Promise<TeacherClasses[]> }[] = [];
 
   data.each((_, el) => {
@@ -150,7 +154,7 @@ const fetchTeachers = async (yms: string, jar: CookieJar) => {
       entries.push({
         code,
         value,
-        promise: limit(() => fetchUnitTeacher(yms, code, jar)),
+        promise: fetchUnitTeacher(yms, code, jar),
       });
     }
   });
@@ -196,7 +200,11 @@ const fetchTeachers = async (yms: string, jar: CookieJar) => {
       `${extraCourses.length} courses not in courses.json`,
   );
 
-  await writeJson(`./dist/${year}/${semester}/teachers.json`, index, true);
+  const file = `./dist/${year}/${semester}/teachers.json`;
+
+  if (rejectCollapsed(file, countCodes(index), countCodes)) return;
+
+  await writeJson(file, index, true);
 };
 
 // `114#1` 只爬那個學年期、`114` 爬整個學年度、省略則爬目前學年度。

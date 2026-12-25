@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       year:
-        description: "學年度，例如 114。留空則抓學校目前的學年度。該年的所有學期都會重抓。"
+        description: "學年度，例如 114，該年的所有學期都會重抓；也可以只抓一個學期，例如 114#1。留空則抓學校目前的學年度。"
         required: false
         type: string
 
@@ -37,8 +37,8 @@ jobs:
         run: pnpm exec eslint .
       # dist 要先有已發佈的資料：fetchCourses 靠 courses.json 是否存在判斷哪些
       # 舊學年期已經抓過，teachers/locations 也要讀它才算得出 extraCourses。
+      # 還原失敗就中止：沒有舊資料可以比對，防呆檢查會失效。
       - name: Restore published data
-        continue-on-error: true
         uses: actions/checkout@v7
         with:
           ref: gh-pages
@@ -59,9 +59,23 @@ jobs:
         run: pnpm tsx fetchLocations.ts "${{ inputs.year }}"
       # 三支都跑完才部署一次。分開部署的話，兩支 workflow 若時間重疊，後部署的
       # 會蓋掉前一份的新增（keep_files 只保留 publish_dir 裡沒有的檔案）。
+      # 只有 main 能發佈。從其他分支手動執行時改存成 artifact，可以在 CI 上驗證
+      # 爬蟲改動，又不會蓋掉網站正在使用的資料。
       - name: Deploy to GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           keep_files: true
+      - name: Upload result for review
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: ./dist
+          retention-days: 7
+      # 其他學期已經照常發佈，這裡只負責讓維護者收到通知。
+      - name: Fail if any result was rejected
+        if: env.CRAWL_REJECTED == 'true'
+        run: exit 1

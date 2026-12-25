@@ -1,5 +1,6 @@
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
+import { assertNotEmpty } from "@/utils/guard";
 import { spacing } from "@/utils/text";
 
 interface Category {
@@ -55,6 +56,7 @@ const fetchCategories = async (yms: string) => {
     }
   });
 
+  assertNotEmpty(`${yms} 課程類別`, categories);
   await writeJson(`./dist/${year}/${semester}/categories.json`, categories);
 };
 
@@ -72,6 +74,8 @@ const fetchStandards = async () => {
     if (Array.isArray(value)) throw new Error("Unexpected array value");
     if (value) ymss.push(value);
   });
+
+  assertNotEmpty("學年期清單", ymss);
 
   const jobs: Promise<void>[] = [];
 

@@ -23,9 +23,19 @@ jobs:
         run: pnpm exec eslint .
       - name: Fetch standards and categories
         run: pnpm tsx fetchStandards.ts
+      # 只有 main 能發佈。從其他分支手動執行時改存成 artifact，可以在 CI 上驗證
+      # 爬蟲改動，又不會蓋掉網站正在使用的資料。
       - name: Deploy to GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           keep_files: true
+      - name: Upload result for review
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: ./dist
+          retention-days: 7

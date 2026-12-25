@@ -40,13 +40,13 @@ export const login = async () => {
     method: "POST",
     headers: defaultHeader,
     body: preLoginParams,
-  }).catch((error) => console.error(error));
+  });
 
   await fetchCookie(preCheckUrl, {
     method: "POST",
     headers: defaultHeader,
     body: preCheckParams,
-  }).catch((error) => console.error(error));
+  });
 
   return jar;
 };
