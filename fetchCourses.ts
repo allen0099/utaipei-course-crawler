@@ -59,11 +59,19 @@ const tableWithHeader = ($: CheerioAPI, header: string) =>
     .filter((_, el) => $(el).find("tr").first().text().includes(header))
     .first();
 
-/** "19071411,05430.20" -> class 19071411, group 20 */
-const parseSyllabusKey = (key: string) => ({
-  classCode: key.split(",")[0] ?? "",
-  group: key.split(".")[1] ?? "",
-});
+/**
+ * go_next('19071411,05430.20') -> class 19071411, group 20.
+ * 校共同科目的班級代碼帶英文字母（XS001400,28315.01）。
+ */
+const parseSyllabusKey = (onclick = "") => {
+  const syllabusKey = /'(\w+,[\d.]+)'/.exec(onclick)?.[1] || "";
+
+  return {
+    syllabusKey,
+    classCode: syllabusKey.split(",")[0] ?? "",
+    group: syllabusKey.split(".")[1] ?? "",
+  };
+};
 
 // ---------------------------------------------------------------- ag304 ----
 
@@ -105,7 +113,7 @@ const fetchClassCourses = async (yms: string, item: ClassItem): Promise<Course[]
       if (row.length < 12) return;
 
       const { teachers, times, classrooms } = splitCourseSchedule(row.eq(8).text());
-      const syllabusKey = /'(\d+,[\d.]+)'/.exec(row.eq(11).attr("onclick") || "")?.[1] || "";
+      const { syllabusKey, classCode } = parseSyllabusKey(row.eq(11).attr("onclick"));
 
       courses.push({
         code: unifyString(row.eq(0).text()),
@@ -113,7 +121,7 @@ const fetchClassCourses = async (yms: string, item: ClassItem): Promise<Course[]
         // Resolved later from the class index: the row says which class *takes*
         // the course, but `class` must name the class that *offers* it.
         class: "",
-        classCode: parseSyllabusKey(syllabusKey).classCode,
+        classCode,
         group: unifyString(row.eq(2).text()),
         credits: unifyString(row.eq(3).text()),
         hours: unifyString(row.eq(4).text()),
@@ -217,9 +225,7 @@ const fetchDepartmentCourses = async (
       if (row.length < 15) return;
 
       const { teachers, times, classrooms } = splitCourseSchedule(row.eq(11).text());
-      // 通識的班級代碼帶英文字母（XS001400,28315.01）。
-      const syllabusKey = /'(\w+,[\d.]+)'/.exec(row.eq(13).attr("onclick") || "")?.[1] || "";
-      const { classCode, group } = parseSyllabusKey(syllabusKey);
+      const { syllabusKey, classCode, group } = parseSyllabusKey(row.eq(13).attr("onclick"));
       const note = spacing(row.eq(14).text());
       const mixedClass = spacing(row.eq(12).text());
       const nameEn = spacing(row.eq(4).text());
@@ -447,9 +453,13 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
   const classesFile = `./dist/${year}/${semester}/classes.json`;
   const countClasses = (published: ClassCollege[]) =>
     published.flatMap((college) => college.departments).flatMap((item) => item.classes).length;
+  // 通識只來自 ag203，整批查不到時總數只少 6%，也要另外檢查。
+  const countGeneral = (published: Course[]) =>
+    published.filter((course) => course.class.startsWith("通識課程")).length;
 
   if (
     rejectCollapsed<Course[]>(coursesFile, all.length, (published) => published.length) ||
+    rejectCollapsed(coursesFile, countGeneral(all), countGeneral, "門通識") ||
     rejectCollapsed(classesFile, countClasses(colleges), countClasses)
   )
     return;
