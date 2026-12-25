@@ -7,7 +7,7 @@ import { resolveTargets } from "@/utils/common";
 import { collectExtraCourses, loadPublishedCourseCodes } from "@/utils/courses";
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
-import { rejectCollapsed } from "@/utils/guard";
+import { publishedEntries, rejectCollapsed } from "@/utils/guard";
 import { spacing } from "@/utils/text";
 
 interface Location extends LocationEntry {
@@ -46,9 +46,8 @@ const fetchCourses = async (yms: string, courseId: string, jar: CookieJar) => {
   return results;
 };
 
-// 統一格式前的舊檔頂層是陣列，沒有 entries，當成 0 筆（不檢查）。
 const countCodes = (index: CourseIndex<LocationEntry>): number =>
-  (index.entries ?? []).reduce((sum, location) => sum + location.courseCodes.length, 0);
+  publishedEntries(index).reduce((sum, location) => sum + location.courseCodes.length, 0);
 
 const fetchLocations = async (yms: string, jar: CookieJar) => {
   const [year, semester] = yms.split("#");

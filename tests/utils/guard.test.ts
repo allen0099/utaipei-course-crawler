@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { assertNotEmpty, hasCollapsed, rejectCollapsed } from "@/utils/guard";
+import { assertNotEmpty, hasCollapsed, publishedEntries, rejectCollapsed } from "@/utils/guard";
 
 describe("hasCollapsed", () => {
   it.each([
@@ -52,6 +52,11 @@ describe("rejectCollapsed", () => {
     expect(rejectCollapsed(file, 90, count)).toBe(false);
     expect(fs.existsSync(path.join(dir, "env"))).toBe(false);
   });
+});
+
+it("treats the pre-unification array format as having no entries", () => {
+  expect(publishedEntries([{ code: "1" }]).flatMap((entry) => entry)).toEqual([]);
+  expect(publishedEntries({ entries: [1, 2], extraCourses: [] })).toEqual([1, 2]);
 });
 
 it("assertNotEmpty throws only on empty lists", () => {

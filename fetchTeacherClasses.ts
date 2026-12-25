@@ -7,7 +7,7 @@ import { resolveTargets } from "@/utils/common";
 import { collectExtraCourses, loadPublishedCourseCodes } from "@/utils/courses";
 import { writeJson } from "@/utils/dir";
 import { fetcher } from "@/utils/fetcher";
-import { rejectCollapsed } from "@/utils/guard";
+import { publishedEntries, rejectCollapsed } from "@/utils/guard";
 import { spacing, splitTeacherAndTime, unifyString } from "@/utils/text";
 
 // Intermediate shapes: the crawl still pulls whole course rows, because that is
@@ -131,9 +131,8 @@ const fetchUnitTeacher = async (
   }));
 };
 
-// 統一格式前的舊檔頂層是陣列，沒有 entries，當成 0 筆（不檢查）。
 const countCodes = (index: CourseIndex<TeacherUnit>): number =>
-  (index.entries ?? [])
+  publishedEntries(index)
     .flatMap((unit) => unit.teachers)
     .reduce((sum, teacher) => sum + teacher.courseCodes.length, 0);
 

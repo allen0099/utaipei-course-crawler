@@ -1,5 +1,7 @@
 import fs from "fs";
 
+import { CourseIndex } from "@/interfaces/globals";
+
 // 筆數太少的學期（暑修、校際選課常只有一兩門）本來就會大幅變動，不檢查。
 const MIN_PREVIOUS = 10;
 const MIN_RATIO = 0.5;
@@ -37,6 +39,13 @@ export const rejectCollapsed = <T>(
 
   return true;
 };
+
+/**
+ * 索引檔的 entries。統一格式前的舊檔（112 學年度以前）頂層是陣列，當成沒有內容、
+ * 不檢查。不能寫 `index.entries ?? []`：陣列自己就有 entries 這個方法。
+ */
+export const publishedEntries = <T>(index: CourseIndex<T> | unknown[]): T[] =>
+  Array.isArray(index) ? [] : index.entries;
 
 /** 給一定會有內容的清單用：抓到 0 筆就中止，讓後面的部署步驟不會執行。 */
 export const assertNotEmpty = (label: string, items: unknown[]): void => {

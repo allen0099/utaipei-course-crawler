@@ -398,9 +398,18 @@ const fetchCoursesForYms = async (yms: string): Promise<void> => {
   const coursesFile = `./dist/${year}/${semester}/courses.json`;
 
   // 這個學期的檔案全部留到這裡才寫：結果不可信時，classes 也要一起保留舊的。
-  if (rejectCollapsed<Course[]>(coursesFile, all.length, (published) => published.length)) return;
+  // 班級另外檢查：ag304 回空而 ag203 正常時，課程數仍有六成以上，單看課程擋不住。
+  const classesFile = `./dist/${year}/${semester}/classes.json`;
+  const countClasses = (published: ClassCollege[]) =>
+    published.flatMap((college) => college.departments).flatMap((item) => item.classes).length;
 
-  await writeJson(`./dist/${year}/${semester}/classes.json`, colleges, true);
+  if (
+    rejectCollapsed<Course[]>(coursesFile, all.length, (published) => published.length) ||
+    rejectCollapsed(classesFile, countClasses(colleges), countClasses)
+  )
+    return;
+
+  await writeJson(classesFile, colleges, true);
   for (const schedule of schedules) {
     await writeJson(`./dist/${year}/${semester}/classes/${schedule.code}.json`, schedule, true);
   }
