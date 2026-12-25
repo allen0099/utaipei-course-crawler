@@ -35,7 +35,10 @@ jobs:
           name: dist-1
           path: ./dist
 
+  # 只有 main 能發佈。其他分支的結果留在上一個 job 的 artifact（dist-1），可以在
+  # CI 上驗證爬蟲改動，又不會蓋掉網站正在使用的資料。
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: fetchTeachers
     runs-on: ubuntu-latest
     permissions:
