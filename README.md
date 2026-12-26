@@ -86,7 +86,7 @@ https://allen0099.github.io/utaipei-course-crawler/<路徑>
 
 ## 開發
 
-需要 Node.js 24 以上與 [pnpm](https://pnpm.io/)（版本鎖定在 `package.json` 的 `packageManager`）。
+需要 Node.js 26 以上與 [pnpm](https://pnpm.io/)（版本鎖定在 `package.json` 的 `packageManager`）。
 
 ```bash
 pnpm install
